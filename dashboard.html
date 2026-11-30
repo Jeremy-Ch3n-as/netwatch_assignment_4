@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NetWatch</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f2f4f7; margin: 20px; }
+  h1 { margin-bottom: 0; }
+  .sub { color: #555; margin-top: 4px; }
+  #cards { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
+  .card { background: white; border-radius: 8px; padding: 14px; width: 340px; box-shadow: 0 1px 4px #0003; }
+  .card h2 { margin: 0 0 8px 0; font-size: 18px; }
+  .online { color: #1a8f3c; } .offline { color: #c0392b; }
+  .stats { font-size: 14px; line-height: 1.6; }
+  .bad { color: #c0392b; font-weight: bold; }
+  canvas { width: 100%; height: 100px; border: 1px solid #ddd; margin: 8px 0; }
+  .legend { font-size: 12px; } .alerts { font-size: 13px; color: #c0392b; }
+</style>
+</head>
+<body>
+<h1>NetWatch</h1>
+<p class="sub">Metrics arrive over UDP, alerts and registration over TCP. Updated every second.</p>
+<div id="cards"></div>
+
+<script>
+// Draw a line chart (values from 0 to 100) on a canvas
+function drawLine(ctx, values, color, w, h) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  values.forEach((v, i) => {
+    const x = i * w / 59;
+    const y = h - v * h / 100;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function drawChart(canvas, agent) {
+  canvas.width = 340; canvas.height = 100;
+  const ctx = canvas.getContext("2d");
+  drawLine(ctx, agent.cpu_history, "#2a6fdb", 340, 100);
+  drawLine(ctx, agent.mem_history, "#e08a1e", 340, 100);
+}
+
+async function refresh() {
+  const response = await fetch("/api/state");
+  const agents = await response.json();
+  const cards = document.getElementById("cards");
+  cards.innerHTML = "";
+  for (const a of agents) {
+    const total = a.received + a.lost;
+    const loss = total ? (100 * a.lost / total).toFixed(1) : "0.0";
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML =
+      `<h2>${a.name} <span class="${a.online ? "online" : "offline"}">(TCP: ${a.online ? "online" : "offline"})</span></h2>` +
+      `<div class="stats">CPU: <b>${a.cpu}%</b> &nbsp; Memory: <b>${a.mem}%</b><br>` +
+      `UDP packets received: ${a.received} &nbsp; lost: ${a.lost}<br>` +
+      `Packet loss: <span class="${loss > 5 ? "bad" : ""}">${loss}%</span></div>` +
+      `<canvas></canvas>` +
+      `<div class="legend"><span style="color:#2a6fdb">&#9632; CPU</span> &nbsp; <span style="color:#e08a1e">&#9632; Memory</span></div>` +
+      `<div class="alerts">${a.alerts.length ? "TCP alerts:<br>" + a.alerts.join("<br>") : ""}</div>`;
+    cards.appendChild(card);
+    drawChart(card.querySelector("canvas"), a);
+  }
+}
+
+setInterval(refresh, 1000);
+refresh();
+</script>
+</body>
+</html>
